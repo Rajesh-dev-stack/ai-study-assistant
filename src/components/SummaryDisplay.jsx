@@ -1,23 +1,19 @@
 import { useState, useEffect } from 'react';
 import { FileText, Loader2, Download, Lightbulb, Copy, Share2, RefreshCw, CheckCircle } from 'lucide-react';
 
-export function SummaryDisplay({ summary, isProcessing, isDarkMode, fileName, onRegenerate }) {
+export function SummaryDisplay({ summary, isProcessing, progressText, isDarkMode, fileName, onRegenerate }) {
   const [activeTab, setActiveTab] = useState('summary');
   const [copied, setCopied] = useState(false);
-  const [loadingText, setLoadingText] = useState('Analyzing document');
+  const [dots, setDots] = useState('');
 
   useEffect(() => {
     if (isProcessing) {
       const interval = setInterval(() => {
-        setLoadingText((prev) => {
-          const dots = prev.match(/\.+$/)?.[0] || '';
-          if (dots.length >= 6) return 'Analyzing document';
-          return prev + '.';
-        });
-      }, 300);
+        setDots((prev) => (prev.length >= 3 ? '' : prev + '.'));
+      }, 350);
       return () => clearInterval(interval);
     } else {
-      setLoadingText('Analyzing document');
+      setDots('');
     }
   }, [isProcessing]);
 
@@ -198,7 +194,7 @@ export function SummaryDisplay({ summary, isProcessing, isDarkMode, fileName, on
             </div>
             <div className="text-center">
               <p className={`text-lg font-medium mb-1 ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>
-                {loadingText}
+                {(progressText || 'Analyzing document').replace(/\.+$/, '')}{dots}
               </p>
               <p className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
                 Extracting key insights from your document

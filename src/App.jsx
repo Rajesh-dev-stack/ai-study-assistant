@@ -5,13 +5,16 @@ import { UploadArea } from './components/UploadArea';
 import { SummaryDisplay } from './components/SummaryDisplay';
 import { QuestionChat } from './components/QuestionChat';
 import { ThemeToggle } from './components/ThemeToggle';
-import { askAI } from './services/ai';
+import { askAI, summarizeDocument, selectRelevantChunks } from './services/ai';
+import { extractTextFromPDF } from './services/pdf';
 
 export default function App() {
   const [uploadedFile, setUploadedFile] = useState(null);
+  const [pageCount, setPageCount] = useState(0);
   const [documentText, setDocumentText] = useState('');
   const [summary, setSummary] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [progressText, setProgressText] = useState('Analyzing document');
   const [isAsking, setIsAsking] = useState(false);
   const [messages, setMessages] = useState([]);
   const [isDarkMode, setIsDarkMode] = useState(false);
@@ -19,9 +22,7 @@ export default function App() {
   const generateSummary = async (fileName, text) => {
     setIsProcessing(true);
     try {
-      const trimmedText = text.slice(0, 24000);
-      const prompt = `This is a study document named "${fileName}". Generate a clear academic summary in simple bullet points with key concepts and important points.\n\nDocument content:\n${trimmedText}`;
-      const result = await askAI(prompt);
+      const result = await summarizeDocument(fileName, text, setProgressText);
       setSummary(result);
     } catch (error) {
       console.error('Error processing file:', error);
@@ -33,20 +34,26 @@ export default function App() {
 
   const handleFileUpload = async (file) => {
     setUploadedFile(file);
+    setPageCount(0);
+    setSummary('');
     setMessages([]);
+    setIsProcessing(true);
+    setProgressText('Reading PDF...');
+
     try {
-      const text = await file.text();
+      const { text, numPages } = await extractTextFromPDF(file, setProgressText);
+      setPageCount(numPages);
       setDocumentText(text);
       await generateSummary(file.name, text);
     } catch (error) {
-      console.error('Error reading file:', error);
-      setSummary('Error: Failed to read the file. Please try again.');
+      console.error('Error reading PDF:', error);
+      setSummary(`Error: ${error.message || 'Failed to read the PDF. Please try again.'}`);
       setIsProcessing(false);
     }
   };
 
   const handleRegenerate = async () => {
-    if (!uploadedFile || isProcessing) return;
+    if (!uploadedFile || !documentText || isProcessing) return;
     await generateSummary(uploadedFile.name, documentText);
   };
 
@@ -67,8 +74,8 @@ export default function App() {
         content: msg.content,
       }));
 
-      const contextSnippet = documentText.slice(0, 18000);
-      const prompt = `Based on the uploaded document "${uploadedFile?.name || 'document'}" and its summary:\n\nSummary:\n${summary}\n\nDocument excerpt:\n${contextSnippet}\n\nAnswer the user's question clearly and concisely:\n${question}`;
+      const relevantContext = selectRelevantChunks(documentText, question);
+      const prompt = `Based on the uploaded document "${uploadedFile?.name || 'document'}" and its summary:\n\nSummary:\n${summary.slice(0, 6000)}\n\nRelevant document sections:\n${relevantContext}\n\nAnswer the user's question clearly and concisely:\n${question}`;
 
       const reply = await askAI(prompt, { messages: history });
 
@@ -94,6 +101,7 @@ export default function App() {
 
   const handleReset = () => {
     setUploadedFile(null);
+    setPageCount(0);
     setDocumentText('');
     setSummary('');
     setMessages([]);
@@ -126,7 +134,10 @@ export default function App() {
                 </div>
                 <div>
                   <p className={`font-medium ${isDarkMode ? 'text-white' : 'text-gray-900'}`}>{uploadedFile.name}</p>
-                  <p className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>{(uploadedFile.size / 1024 / 1024).toFixed(2)} MB</p>
+                  <p className={`text-sm ${isDarkMode ? 'text-gray-400' : 'text-gray-500'}`}>
+                    {(uploadedFile.size / 1024 / 1024).toFixed(2)} MB
+                    {pageCount > 0 ? ` • ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}` : ''}
+                  </p>
                 </div>
               </div>
               <button
@@ -145,6 +156,7 @@ export default function App() {
               <SummaryDisplay
                 summary={summary}
                 isProcessing={isProcessing}
+                progressText={progressText}
                 isDarkMode={isDarkMode}
                 fileName={uploadedFile.name}
                 onRegenerate={handleRegenerate}

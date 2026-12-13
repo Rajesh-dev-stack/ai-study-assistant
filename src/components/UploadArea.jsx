@@ -1,18 +1,31 @@
 import { useCallback } from 'react';
 import { Upload } from 'lucide-react';
 
+const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
+
 export function UploadArea({ onFileUpload, isDarkMode }) {
+  const validateAndUpload = useCallback(
+    (file) => {
+      if (!file) return;
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        alert('Please upload a PDF file');
+        return;
+      }
+      if (file.size > MAX_FILE_SIZE_BYTES) {
+        alert('PDF file is larger than 50MB. Please upload a smaller file.');
+        return;
+      }
+      onFileUpload(file);
+    },
+    [onFileUpload]
+  );
+
   const handleDrop = useCallback(
     (e) => {
       e.preventDefault();
-      const file = e.dataTransfer.files[0];
-      if (file && file.type === 'application/pdf') {
-        onFileUpload(file);
-      } else {
-        alert('Please upload a PDF file');
-      }
+      validateAndUpload(e.dataTransfer.files[0]);
     },
-    [onFileUpload]
+    [validateAndUpload]
   );
 
   const handleDragOver = useCallback((e) => {
@@ -21,12 +34,9 @@ export function UploadArea({ onFileUpload, isDarkMode }) {
 
   const handleFileInput = useCallback(
     (e) => {
-      const file = e.target.files?.[0];
-      if (file) {
-        onFileUpload(file);
-      }
+      validateAndUpload(e.target.files?.[0]);
     },
-    [onFileUpload]
+    [validateAndUpload]
   );
 
   return (
@@ -65,7 +75,7 @@ export function UploadArea({ onFileUpload, isDarkMode }) {
           />
         </label>
         <p className={`text-xs ${isDarkMode ? 'text-gray-500' : 'text-gray-400'}`}>
-          Supports PDF files up to 10MB
+          Supports large multi-page PDF files up to 50MB
         </p>
       </div>
     </div>
