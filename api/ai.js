@@ -13,7 +13,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { messages, model = 'qwen/qwen3.8-27b' } = req.body || {};
+    const { messages, model = 'qwen/qwen3.8-27b', max_tokens = 500 } = req.body || {};
 
     if (!Array.isArray(messages) || messages.length === 0) {
       return res.status(400).json({ error: 'Messages array is required.' });
@@ -24,6 +24,7 @@ export default async function handler(req, res) {
       model,
       messages,
       temperature: 0.4,
+      max_tokens,
     });
 
     const content = completion.choices?.[0]?.message?.content?.trim() || '';
