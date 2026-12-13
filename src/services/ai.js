@@ -1,9 +1,10 @@
 const DEFAULT_MODEL = 'qwen/qwen3.8-27b';
 const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const SINGLE_PASS_LIMIT = 6000;
-const CHUNK_SIZE = 5000;
-const CHUNK_OVERLAP = 250;
-const DEFAULT_MAX_TOKENS = 500;
+const SINGLE_PASS_LIMIT = 8000;
+const CHUNK_SIZE = 8000;
+const CHUNK_OVERLAP = 200;
+const MAX_SUMMARY_SECTIONS = 6;
+const DEFAULT_MAX_TOKENS = 250;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -13,7 +14,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export async function askAI(prompt, options = {}) {
   const {
-    systemPrompt = 'You are a helpful academic study assistant. Provide clear, accurate, and well-structured responses based on the uploaded document.',
+    systemPrompt = 'Concise study assistant. Answer briefly using only the provided text.',
     messages = [],
     model = DEFAULT_MODEL,
     maxTokens = DEFAULT_MAX_TOKENS,
@@ -123,22 +124,28 @@ export function chunkText(text, maxChunkSize = CHUNK_SIZE, overlap = CHUNK_OVERL
 export async function summarizeDocument(fileName, text, onProgress) {
   if (text.length <= SINGLE_PASS_LIMIT) {
     if (onProgress) onProgress('Generating summary...');
-    const prompt = `This is a study document named "${fileName}". Generate a clear academic summary in simple bullet points with key concepts and important points.\n\nDocument content:\n${text}`;
-    return askAI(prompt, { maxTokens: 650 });
+    const prompt = `Summarize "${fileName}" in 5-6 short bullet points:\n\n${text}`;
+    return askAI(prompt, { maxTokens: 350 });
   }
 
-  const chunks = chunkText(text);
+  let chunks = chunkText(text);
+
+  // Cap at MAX_SUMMARY_SECTIONS evenly across the document to keep token usage low
+  if (chunks.length > MAX_SUMMARY_SECTIONS) {
+    const step = chunks.length / MAX_SUMMARY_SECTIONS;
+    chunks = Array.from({ length: MAX_SUMMARY_SECTIONS }, (_, i) => chunks[Math.floor(i * step)]);
+  }
+
   const partialSummaries = [];
 
   for (let i = 0; i < chunks.length; i++) {
     if (onProgress) {
       onProgress(`Summarizing section ${i + 1} of ${chunks.length}...`);
     }
-    const chunkPrompt = `Summarize section ${i + 1} of ${chunks.length} from "${fileName}" in 3-5 concise bullet points:\n\n${chunks[i]}`;
-    const partial = await askAI(chunkPrompt, { maxTokens: 300 });
-    partialSummaries.push(`Section ${i + 1}:\n${partial}`);
+    const chunkPrompt = `Summarize part ${i + 1}/${chunks.length} of "${fileName}" in 3 brief bullets:\n\n${chunks[i]}`;
+    const partial = await askAI(chunkPrompt, { maxTokens: 180 });
+    partialSummaries.push(partial);
 
-    // Pace requests to stay under Groq's 1000 OTPM free-tier limit
     if (i < chunks.length - 1) {
       await sleep(1500);
     }
@@ -148,18 +155,18 @@ export async function summarizeDocument(fileName, text, onProgress) {
     onProgress('Combining sections into final summary...');
   }
 
-  const combinedText = partialSummaries.join('\n\n').slice(0, SINGLE_PASS_LIMIT);
-  const finalPrompt = `Combine these section summaries of "${fileName}" into one cohesive academic summary in clear bullet points:\n\n${combinedText}`;
-  return askAI(finalPrompt, { maxTokens: 650 });
+  const combinedText = partialSummaries.join('\n').slice(0, SINGLE_PASS_LIMIT);
+  const finalPrompt = `Merge these notes from "${fileName}" into 6-8 concise bullet points:\n\n${combinedText}`;
+  return askAI(finalPrompt, { maxTokens: 350 });
 }
 
 /**
  * Picks the most relevant chunks from a large document for a user question.
  */
-export function selectRelevantChunks(text, query, maxChars = SINGLE_PASS_LIMIT) {
+export function selectRelevantChunks(text, query, maxChars = 3500) {
   if (text.length <= maxChars) return text;
 
-  const chunks = chunkText(text, 4000, 200);
+  const chunks = chunkText(text, 1750, 150);
   const keywords = query
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, ' ')

@@ -69,15 +69,15 @@ export default function App() {
     setIsAsking(true);
 
     try {
-      const history = messages.map((msg) => ({
+      const history = messages.slice(-4).map((msg) => ({
         role: msg.role,
         content: msg.content,
       }));
 
-      const relevantContext = selectRelevantChunks(documentText, question);
-      const prompt = `Based on the uploaded document "${uploadedFile?.name || 'document'}" and its summary:\n\nSummary:\n${summary.slice(0, 6000)}\n\nRelevant document sections:\n${relevantContext}\n\nAnswer the user's question clearly and concisely:\n${question}`;
+      const relevantContext = selectRelevantChunks(documentText, question, 3500);
+      const prompt = `Doc: "${uploadedFile?.name || 'document'}"\nSummary:\n${summary.slice(0, 1200)}\n\nContext:\n${relevantContext}\n\nQuestion: ${question}`;
 
-      const reply = await askAI(prompt, { messages: history });
+      const reply = await askAI(prompt, { messages: history, maxTokens: 250 });
 
       const assistantMessage = {
         id: (Date.now() + 1).toString(),
